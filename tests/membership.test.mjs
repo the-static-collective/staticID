@@ -1,0 +1,17 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {authorizeMember, canRedeemInvite} from "../src/membership.mjs";
+const m={"subject":"reader-1","status":"active"},g={"subject":"reader-1","app":"library","capability":"read","status":"active","expiresAt":null},a={...{"subject":"reader-1","member":{"subject":"reader-1","status":"active"},"grant":{"subject":"reader-1","app":"library","capability":"read","status":"active","expiresAt":null},"app":"library","capability":"read","now":1000},member:m,grant:g},i={"invite":{"status":"issued","email":"reader@example.test","expiresAt":2000},"subject":"reader-1","verifiedEmail":"Reader@example.test","now":1000};
+test("authorized",()=>assert.equal((()=>authorizeMember(a))(),true));
+test("wrong app",()=>assert.equal((()=>authorizeMember({...a,app:"fileport"}))(),false));
+test("wrong capability",()=>assert.equal((()=>authorizeMember({...a,capability:"admin"}))(),false));
+test("revoked member",()=>assert.equal((()=>authorizeMember({...a,member:{...m,status:"revoked"}}))(),false));
+test("revoked grant",()=>assert.equal((()=>authorizeMember({...a,grant:{...g,status:"revoked"}}))(),false));
+test("wrong subject",()=>assert.equal((()=>authorizeMember({...a,subject:"reader-2"}))(),false));
+test("expired grant",()=>assert.equal((()=>authorizeMember({...a,grant:{...g,expiresAt:1000}}))(),false));
+test("missing grant",()=>assert.equal((()=>authorizeMember({...a,grant:null}))(),false));
+test("valid invitation",()=>assert.equal((()=>canRedeemInvite(i))(),true));
+test("expired invitation",()=>assert.equal((()=>canRedeemInvite({...i,now:2000}))(),false));
+test("used invitation",()=>assert.equal((()=>canRedeemInvite({...i,invite:{...i.invite,status:"redeemed"}}))(),false));
+test("wrong email",()=>assert.equal((()=>canRedeemInvite({...i,verifiedEmail:"other@example.test"}))(),false));
+test("unverified email missing",()=>assert.equal((()=>canRedeemInvite({...i,verifiedEmail:undefined}))(),false));

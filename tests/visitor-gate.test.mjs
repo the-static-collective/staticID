@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {handleVisitorGate} from "../src/visitor-gate.mjs";
+const origin="https://reader.example.test";
+const env={STATIC_ID_READER_ORIGIN:origin,STATIC_ID_MEMBERS:{}};
+const get=(path,options={})=>new Request(origin+path,options);
+const post=(path,body,extra={})=>get(path,{method:"POST",headers:{"Origin":origin,"Content-Type":"application/json",...extra},body:JSON.stringify(body)});
+test("public page works without reader credentials",async()=>{const r=await handleVisitorGate(get("/"),env);assert.equal(r.status,200);assert.match(await r.text(),/Request an invitation/);});
+test("anonymous library assets fail before library handler runs",async()=>{let calls=0;const r=await handleVisitorGate(get("/library/books/example.pdf"),env,{libraryHandler:()=>{calls++;return new Response("secret")}});assert.equal(r.status,403);assert.equal(calls,0);});
+test("foreign origin denied",async()=>{const r=await handleVisitorGate(post("/api/visitor/request",{email:"a@example.test",consent:true},{Origin:"https://other.example.test"}),env);assert.equal(r.status,403);});
+test("no limiter means no request intake",async()=>{const r=await handleVisitorGate(post("/api/visitor/request",{email:"a@example.test",consent:true}),env);assert.equal(r.status,429);});
+test("oversized input refused",async()=>{const r=await handleVisitorGate(post("/api/visitor/request",{email:"x".repeat(5000)}),env);assert.equal(r.status,400);});
+test("unknown paths do not fall through to private assets",async()=>{assert.equal((await handleVisitorGate(get("/books/secret.pdf"),env)).status,404);});
+test("reader cannot call owner desk on reader host",async()=>{assert.equal((await handleVisitorGate(get("/api/desk/snapshot"),env)).status,404);});
+test("no public write via GET",async()=>{assert.equal((await handleVisitorGate(get("/api/visitor/request"),env)).status,405);});
+test("responses not cacheable",async()=>{const r=await handleVisitorGate(get("/api/visitor/status"),env);assert.equal(r.headers.get("Cache-Control"),"private, no-store");assert.deepEqual(await r.json(),{signedIn:false,library:false});});

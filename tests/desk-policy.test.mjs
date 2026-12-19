@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {deskOperation} from "../src/desk-policy.mjs";
+const store={issueInvite:async()=>({token:"fixture-token"}),decideRequest:async()=>true,issueApprovedRequest:async()=>null,revokeInvite:async()=>false,revokeMember:async()=>true};
+test("anonymous denied",async()=>assert.equal((await deskOperation({...{"method":"POST","owner":false,"originOK":true,"path":"/api/desk/issue","body":{"email":"a@example.test"},"store":{}},store})).status,403));
+test("cross-origin denied",async()=>assert.equal((await deskOperation({...{"method":"POST","owner":true,"originOK":false,"path":"/api/desk/issue","body":{"email":"a@example.test"},"store":{}},store})).status,403));
+test("invalid email",async()=>assert.equal((await deskOperation({...{"method":"POST","owner":true,"originOK":true,"path":"/api/desk/issue","body":{"email":"bad"},"store":{}},store})).status,400));
+test("get cannot issue",async()=>assert.equal((await deskOperation({...{"method":"GET","owner":true,"originOK":true,"path":"/api/desk/issue","body":{"email":"a@example.test"},"store":{}},store})).status,405));
+test("owner issue",async()=>assert.equal((await deskOperation({...{"method":"POST","owner":true,"originOK":true,"path":"/api/desk/issue","body":{"email":"a@example.test"},"store":{}},store})).status,201));
+test("invalid decision",async()=>assert.equal((await deskOperation({...{"method":"POST","owner":true,"originOK":true,"path":"/api/desk/decide","body":{"id":"1","decision":"admin"},"store":{}},store})).status,400));
+test("approve",async()=>assert.equal((await deskOperation({...{"method":"POST","owner":true,"originOK":true,"path":"/api/desk/decide","body":{"id":"1","decision":"approved"},"store":{}},store})).status,200));
+test("unapproved issue",async()=>assert.equal((await deskOperation({...{"method":"POST","owner":true,"originOK":true,"path":"/api/desk/issue-approved","body":{"id":"1"},"store":{}},store})).status,409));
+test("revoke member",async()=>assert.equal((await deskOperation({...{"method":"POST","owner":true,"originOK":true,"path":"/api/desk/revoke-member","body":{"subject":"s"},"store":{}},store})).status,200));
+test("invalid digest",async()=>assert.equal((await deskOperation({...{"method":"POST","owner":true,"originOK":true,"path":"/api/desk/revoke-invite","body":{"digest":"bad"},"store":{}},store})).status,400));
+test("no arbitrary grants",async()=>assert.equal((await deskOperation({...{"method":"POST","owner":true,"originOK":true,"path":"/api/desk/grant","body":{"role":"admin"},"store":{}},store})).status,404));
